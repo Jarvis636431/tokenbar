@@ -58,4 +58,34 @@ final class ConfigStoreTests: XCTestCase {
         let errors = ConfigValidator.validate(config)
         XCTAssertEqual(errors, [.duplicateProviderID("same")])
     }
+
+    func testRendersConfigThatCanBeParsedAgain() throws {
+        let config = TokenBarConfig(
+            display: DisplayConfig(menuBarProvider: "openrouter-main", refreshIntervalSeconds: 120),
+            providers: [
+                ProviderConfig(
+                    id: "openrouter-main",
+                    type: .openrouter,
+                    name: "OpenRouter",
+                    credentialRef: "openrouter-main",
+                    enabled: true
+                ),
+                ProviderConfig(
+                    id: "internal",
+                    type: .genericHTTP,
+                    name: "Internal",
+                    credentialRef: "internal",
+                    enabled: false,
+                    endpoint: URL(string: "https://example.com/quota")!,
+                    valuePath: "data.remaining_tokens",
+                    unit: .tokens
+                )
+            ]
+        )
+
+        let yaml = ConfigStore.render(config)
+        let parsed = try ConfigStore.parse(yaml: yaml).get()
+
+        XCTAssertEqual(parsed, config)
+    }
 }

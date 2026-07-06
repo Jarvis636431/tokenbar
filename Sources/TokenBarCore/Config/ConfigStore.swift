@@ -47,6 +47,67 @@ public struct ConfigStore: Sendable {
         }
     }
 
+    public func save(_ config: TokenBarConfig, to url: URL = Self.defaultConfigURL) -> Result<Void, ConfigError> {
+        let errors = ConfigValidator.validate(config)
+        guard errors.isEmpty else {
+            return .failure(errors[0])
+        }
+
+        do {
+            let directory = url.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Self.render(config).write(to: url, atomically: true, encoding: .utf8)
+            return .success(())
+        } catch {
+            return .failure(.parseError("Could not save configuration: \(error.localizedDescription)"))
+        }
+    }
+
+    public static func exampleConfig() -> TokenBarConfig {
+        TokenBarConfig(
+            display: DisplayConfig(menuBarProvider: "aggregate", refreshIntervalSeconds: 300),
+            providers: [
+                ProviderConfig(
+                    id: "openrouter-main",
+                    type: .openrouter,
+                    name: "OpenRouter",
+                    credentialRef: "openrouter-main",
+                    enabled: true
+                )
+            ]
+        )
+    }
+
+    public static func render(_ config: TokenBarConfig) -> String {
+        var lines: [String] = [
+            "display:",
+            "  menuBarProvider: \(escape(config.display.menuBarProvider))",
+            "  refreshIntervalSeconds: \(Int(config.display.refreshIntervalSeconds))",
+            "",
+            "providers:"
+        ]
+
+        for provider in config.providers {
+            lines.append("  - id: \(escape(provider.id))")
+            lines.append("    type: \(provider.type.rawValue)")
+            lines.append("    name: \(escape(provider.name))")
+            lines.append("    credentialRef: \(escape(provider.credentialRef))")
+            lines.append("    enabled: \(provider.enabled ? "true" : "false")")
+            if let endpoint = provider.endpoint {
+                lines.append("    endpoint: \(endpoint.absoluteString)")
+            }
+            if let valuePath = provider.valuePath {
+                lines.append("    valuePath: \(escape(valuePath))")
+            }
+            if let unit = provider.unit {
+                lines.append("    unit: \(renderUnit(unit))")
+            }
+            lines.append("")
+        }
+
+        return lines.joined(separator: "\n") + "\n"
+    }
+
     public static func parse(yaml: String) -> Result<TokenBarConfig, ConfigError> {
         var menuBarProvider = "aggregate"
         var refreshIntervalSeconds: TimeInterval = 300
@@ -155,6 +216,24 @@ public struct ConfigStore: Sendable {
         case "percent": return .percent
         default: return .custom(rawValue)
         }
+    }
+
+    private static func renderUnit(_ unit: QuotaUnit) -> String {
+        switch unit {
+        case .tokens: return "tokens"
+        case .requests: return "requests"
+        case .credits: return "credits"
+        case .usd: return "usd"
+        case .percent: return "percent"
+        case let .custom(value): return escape(value)
+        }
+    }
+
+    private static func escape(_ value: String) -> String {
+        if value.rangeOfCharacter(from: CharacterSet(charactersIn: ":#\"'")) != nil || value.contains(" ") {
+            return "\"\(value.replacingOccurrences(of: "\"", with: "\\\""))\""
+        }
+        return value
     }
 
     private enum Section {

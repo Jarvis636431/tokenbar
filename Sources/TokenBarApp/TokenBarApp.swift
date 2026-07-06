@@ -14,7 +14,7 @@ struct TokenBarApp: App {
         .menuBarExtraStyle(.window)
 
         Settings {
-            SettingsView()
+            SettingsView(model: model)
         }
     }
 }

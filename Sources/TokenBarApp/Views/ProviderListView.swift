@@ -26,7 +26,7 @@ struct ProviderListView: View {
                 .disabled(model.isRefreshing)
 
                 Button("Settings") {
-                    SettingsWindowController.shared.show()
+                    SettingsWindowController.shared.show(model: model)
                 }
 
                 Spacer()

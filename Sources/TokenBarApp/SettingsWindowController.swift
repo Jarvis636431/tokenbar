@@ -9,9 +9,11 @@ final class SettingsWindowController {
 
     private init() {}
 
-    func show() {
+    func show(model: AppModel) {
         let settingsWindow = window ?? makeWindow()
         window = settingsWindow
+        settingsWindow.title = SettingsCopy.current.windowTitle
+        settingsWindow.contentViewController = NSHostingController(rootView: SettingsView(model: model))
         position(settingsWindow)
         settingsWindow.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -26,7 +28,6 @@ final class SettingsWindowController {
         )
         window.title = SettingsCopy.current.windowTitle
         window.isReleasedWhenClosed = false
-        window.contentViewController = NSHostingController(rootView: SettingsView())
         return window
     }
 

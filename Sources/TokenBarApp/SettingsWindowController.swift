@@ -12,21 +12,43 @@ final class SettingsWindowController {
     func show() {
         let settingsWindow = window ?? makeWindow()
         window = settingsWindow
+        position(settingsWindow)
         settingsWindow.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
     private func makeWindow() -> NSWindow {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 260),
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 380),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
         )
-        window.title = "TokenBar Settings"
+        window.title = SettingsCopy.current.windowTitle
         window.isReleasedWhenClosed = false
-        window.center()
         window.contentViewController = NSHostingController(rootView: SettingsView())
         return window
+    }
+
+    private func position(_ window: NSWindow) {
+        let screen = screenContainingMouse() ?? NSScreen.main
+        guard let visibleFrame = screen?.visibleFrame else {
+            window.center()
+            return
+        }
+
+        let size = window.frame.size
+        let origin = NSPoint(
+            x: visibleFrame.midX - size.width / 2,
+            y: visibleFrame.midY - size.height / 2
+        )
+        window.setFrameOrigin(origin)
+    }
+
+    private func screenContainingMouse() -> NSScreen? {
+        let mouseLocation = NSEvent.mouseLocation
+        return NSScreen.screens.first { screen in
+            screen.frame.contains(mouseLocation)
+        }
     }
 }

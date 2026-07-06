@@ -4,13 +4,20 @@ TokenBar is a native macOS menu bar app for showing AI API quota and usage statu
 
 ## Configuration
 
-Create:
+The recommended path is to manage providers in the TokenBar settings window:
+
+- Add, edit, enable, or delete providers.
+- Choose what the menu bar shows: aggregate status or one provider.
+- Save API keys to Keychain using the provider's `credentialRef`.
+- Save config to reload the running app.
+
+TokenBar persists non-secret settings in:
 
 ```text
 ~/Library/Application Support/TokenBar/config.yaml
 ```
 
-Example:
+You can still edit the YAML directly. Example:
 
 ```yaml
 display:
@@ -56,6 +63,14 @@ Credentials are stored in macOS Keychain under the `TokenBar` service. Open the 
 - Generic HTTP: shows one configured JSON value from a HTTPS endpoint with bearer-token authentication.
 
 ## Development
+
+CI runs on GitHub Actions with:
+
+```bash
+swift build
+swift build -c release
+swift test
+```
 
 Run tests:
 

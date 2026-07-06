@@ -26,7 +26,7 @@ struct ProviderListView: View {
                 .disabled(model.isRefreshing)
 
                 Button("Settings") {
-                    NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                    SettingsWindowController.shared.show()
                 }
 
                 Spacer()

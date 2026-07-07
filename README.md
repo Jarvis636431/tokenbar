@@ -69,8 +69,38 @@ CI runs on GitHub Actions with:
 ```bash
 swift build
 swift build -c release
+scripts/build-app.sh
+scripts/verify-app-bundle.sh
 swift test
 ```
+
+## Running TokenBar
+
+For development:
+
+```bash
+swift run TokenBarApp
+```
+
+To build a macOS app bundle:
+
+```bash
+scripts/build-app.sh
+```
+
+The app is created at:
+
+```text
+dist/TokenBar.app
+```
+
+You can run it from Finder or Terminal:
+
+```bash
+open dist/TokenBar.app
+```
+
+`TokenBar.app` sets `LSUIElement=true`, so it appears only in the menu bar and does not show a Dock icon or Cmd+Tab entry.
 
 Run tests:
 

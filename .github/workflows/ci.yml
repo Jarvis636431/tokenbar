@@ -23,5 +23,11 @@ jobs:
       - name: Build release
         run: swift build -c release
 
+      - name: Build app bundle
+        run: scripts/build-app.sh
+
+      - name: Verify app bundle
+        run: scripts/verify-app-bundle.sh
+
       - name: Run tests
         run: swift test

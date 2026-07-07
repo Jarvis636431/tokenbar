@@ -1,23 +1,68 @@
 # TokenBar
 
-TokenBar is a native macOS menu bar app for showing AI API quota and usage status from official provider APIs.
+TokenBar is a native macOS menu bar app for showing AI API quota, spend, and usage signals from official provider APIs.
 
-## Configuration
+It is designed to run as a menu bar utility. Packaged builds set `LSUIElement=true`, so TokenBar appears in the menu bar without a Dock icon or Cmd+Tab entry.
 
-The recommended path is to manage providers in the TokenBar settings window:
+## Current Status
+
+TokenBar currently supports:
+
+- Provider management from the Settings window.
+- Non-secret configuration persisted to YAML.
+- API keys stored in macOS Keychain.
+- Menu bar display selection: aggregate status or one provider.
+- Built-in providers: OpenAI, Anthropic, OpenRouter, and Generic HTTP.
+- Local `.app` bundle generation with `scripts/build-app.sh`.
+
+## Quick Start
+
+For development:
+
+```bash
+swift run TokenBarApp
+```
+
+For day-to-day local use, build the app bundle:
+
+```bash
+scripts/build-app.sh
+open dist/TokenBar.app
+```
+
+The generated app is:
+
+```text
+dist/TokenBar.app
+```
+
+You can drag this app into `/Applications` if you want to keep it around. Re-run `scripts/build-app.sh` after code changes.
+
+## Settings
+
+Open TokenBar from the menu bar and choose `Settings`.
+
+In Settings you can:
 
 - Add, edit, enable, or delete providers.
-- Choose what the menu bar shows: aggregate status or one provider.
-- Save API keys to Keychain using the provider's `credentialRef`.
-- Save config to reload the running app.
+- Choose the menu bar display: aggregate status or a specific provider.
+- Save provider configuration to YAML.
+- Save API keys to Keychain using a provider's `credentialRef`.
+- Reload the running app after configuration changes.
 
-TokenBar persists non-secret settings in:
+API keys are never written to YAML.
+
+## Configuration File
+
+TokenBar stores non-secret settings in:
 
 ```text
 ~/Library/Application Support/TokenBar/config.yaml
 ```
 
-You can still edit the YAML directly. Example:
+The Settings UI is the recommended way to edit this file, but it remains user-editable.
+
+Example:
 
 ```yaml
 display:
@@ -53,62 +98,82 @@ providers:
     unit: tokens
 ```
 
-Credentials are stored in macOS Keychain under the `TokenBar` service. Open the app settings and save each API key using the matching `credentialRef`.
+Supported provider types:
+
+- `openai`
+- `anthropic`
+- `openrouter`
+- `generic-http`
+
+For `generic-http`, `endpoint`, `valuePath`, and `unit` are required. The endpoint must use HTTPS.
+
+## Credentials
+
+Credentials are stored in macOS Keychain under the `TokenBar` service.
+
+The easiest path is to use Settings:
+
+1. Select or add a provider.
+2. Confirm its `credentialRef`.
+3. Paste the API key.
+4. Choose `Save key`.
+
+You can also write credentials from Terminal:
+
+```bash
+security add-generic-password \
+  -s TokenBar \
+  -a openrouter-main \
+  -w "your-api-key" \
+  -U
+```
+
+The `-a` account value must match the provider's `credentialRef`.
 
 ## Provider Metrics
 
-- OpenRouter: shows remaining credit from `GET https://openrouter.ai/api/v1/credits`.
-- OpenAI: shows spend over the last 30 days from `GET https://api.openai.com/v1/organization/costs`.
-- Anthropic: shows message token usage over the last 30 days from `GET https://api.anthropic.com/v1/organizations/usage_report/messages`.
-- Generic HTTP: shows one configured JSON value from a HTTPS endpoint with bearer-token authentication.
+TokenBar labels each provider with the closest reliable metric exposed by that provider's official API.
+
+- OpenRouter: remaining credit from `GET https://openrouter.ai/api/v1/credits`.
+- OpenAI: spend over the last 30 days from `GET https://api.openai.com/v1/organization/costs`.
+- Anthropic: message token usage over the last 30 days from `GET https://api.anthropic.com/v1/organizations/usage_report/messages`.
+- Generic HTTP: one configured JSON value from a HTTPS endpoint with bearer-token authentication.
+
+OpenAI and Anthropic do not currently show a fake "remaining token" value. They show the official cost/usage metric instead.
+
+## App Bundle
+
+Build:
+
+```bash
+scripts/build-app.sh
+```
+
+Verify:
+
+```bash
+scripts/verify-app-bundle.sh
+```
+
+The bundle script:
+
+- Runs `swift build -c release`.
+- Creates `dist/TokenBar.app`.
+- Copies `Resources/Info.plist`.
+- Copies the release executable into `Contents/MacOS/TokenBarApp`.
+- Optionally signs the app when `CODESIGN_IDENTITY` is set.
+
+Example signing:
+
+```bash
+CODESIGN_IDENTITY="Developer ID Application: Example" scripts/build-app.sh
+```
+
+This project does not yet include notarization.
 
 ## Development
 
-CI runs on GitHub Actions with:
-
-```bash
-swift build
-swift build -c release
-scripts/build-app.sh
-scripts/verify-app-bundle.sh
-swift test
-```
-
-## Running TokenBar
-
-For development:
-
-```bash
-swift run TokenBarApp
-```
-
-To build a macOS app bundle:
-
-```bash
-scripts/build-app.sh
-```
-
-The app is created at:
-
-```text
-dist/TokenBar.app
-```
-
-You can run it from Finder or Terminal:
-
-```bash
-open dist/TokenBar.app
-```
-
-`TokenBar.app` sets `LSUIElement=true`, so it appears only in the menu bar and does not show a Dock icon or Cmd+Tab entry.
-
-Run tests:
-
-```bash
-swift test
-```
-
-Build:
+Build debug:
 
 ```bash
 swift build
@@ -119,3 +184,55 @@ Build release:
 ```bash
 swift build -c release
 ```
+
+Run tests:
+
+```bash
+swift test
+```
+
+On this local machine, `swift test` may fail with `no such module 'XCTest'` when only Command Line Tools are installed or the active toolchain is incomplete. A full Xcode toolchain should provide XCTest.
+
+To switch to full Xcode when installed:
+
+```bash
+sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+swift test
+```
+
+## CI
+
+GitHub Actions runs on macOS and verifies:
+
+```bash
+swift build
+swift build -c release
+scripts/build-app.sh
+scripts/verify-app-bundle.sh
+swift test
+```
+
+Workflow file:
+
+```text
+.github/workflows/ci.yml
+```
+
+## Project Layout
+
+```text
+Sources/TokenBarApp/      macOS SwiftUI app and Settings UI
+Sources/TokenBarCore/     config, providers, credentials, networking, scheduling
+Resources/Info.plist      app bundle metadata
+scripts/build-app.sh      local app bundle builder
+scripts/verify-app-bundle.sh
+Tests/TokenBarCoreTests/  unit tests
+```
+
+## Known Gaps
+
+- No app icon yet.
+- No launch-at-login support yet.
+- No notarization pipeline yet.
+- YAML parsing/writing uses a narrow project-specific subset, not a general YAML library.
+- Local tests require a working XCTest toolchain.

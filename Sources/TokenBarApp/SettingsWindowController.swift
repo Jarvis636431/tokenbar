@@ -12,7 +12,7 @@ final class SettingsWindowController {
     func show(model: AppModel) {
         let settingsWindow = window ?? makeWindow()
         window = settingsWindow
-        settingsWindow.title = SettingsCopy.current.windowTitle
+        settingsWindow.title = AppCopy.current.settings.windowTitle
         settingsWindow.contentViewController = NSHostingController(rootView: SettingsView(model: model))
         position(settingsWindow)
         settingsWindow.makeKeyAndOrderFront(nil)
@@ -26,7 +26,7 @@ final class SettingsWindowController {
             backing: .buffered,
             defer: false
         )
-        window.title = SettingsCopy.current.windowTitle
+        window.title = AppCopy.current.settings.windowTitle
         window.isReleasedWhenClosed = false
         return window
     }

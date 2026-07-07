@@ -4,15 +4,18 @@ import TokenBarCore
 
 struct ProviderListView: View {
     @ObservedObject var model: AppModel
+    private let copy = AppCopy.current.menu
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
 
             if let configError = model.configError {
-                statusBlock(title: "Config error", detail: configError, isError: true)
+                statusBlock(title: copy.configErrorTitle, detail: configError, isError: true)
+            } else if let configNotice = model.configNotice, model.snapshots.isEmpty {
+                statusBlock(title: copy.emptyTitle, detail: configNotice, isError: false)
             } else if model.snapshots.isEmpty {
-                statusBlock(title: "No quota data loaded", detail: "Check the config file and credentials.", isError: false)
+                statusBlock(title: copy.emptyTitle, detail: copy.emptyDetail, isError: false)
             } else {
                 providerSnapshots(model.snapshots)
             }
@@ -20,18 +23,22 @@ struct ProviderListView: View {
             Divider()
 
             HStack {
-                Button(model.isRefreshing ? "Refreshing..." : "Refresh") {
+                Button(model.isRefreshing ? copy.refreshing : copy.refresh) {
                     Task { await model.refreshNow() }
                 }
                 .disabled(model.isRefreshing)
 
-                Button("Settings") {
+                Button(copy.reloadConfig) {
+                    model.reloadConfig()
+                }
+
+                Button(copy.settings) {
                     SettingsWindowController.shared.show(model: model)
                 }
 
                 Spacer()
 
-                Button("Quit") {
+                Button(copy.quit) {
                     NSApplication.shared.terminate(nil)
                 }
             }
@@ -102,15 +109,15 @@ struct ProviderListView: View {
         let updated = formatter.localizedString(for: fetchedAt, relativeTo: Date())
 
         switch status {
-        case .ok: return "OK, updated \(updated)"
-        case .missingCredential: return "Missing credential"
-        case .authFailed: return "Authentication failed"
-        case .rateLimited: return "Rate limited"
-        case .networkUnavailable: return "Network unavailable"
-        case .providerUnavailable: return "Provider unavailable"
-        case let .invalidConfig(message): return "Invalid config: \(message)"
-        case let .unsupportedMetric(message): return "Unsupported metric: \(message)"
-        case let .unknown(message): return "Unknown: \(message)"
+        case .ok: return String(format: copy.okStatus, updated)
+        case .missingCredential: return copy.missingCredential
+        case .authFailed: return copy.authFailed
+        case .rateLimited: return copy.rateLimited
+        case .networkUnavailable: return copy.networkUnavailable
+        case .providerUnavailable: return copy.providerUnavailable
+        case let .invalidConfig(message): return String(format: copy.invalidConfig, message)
+        case let .unsupportedMetric(message): return String(format: copy.unsupportedMetric, message)
+        case let .unknown(message): return String(format: copy.unknown, message)
         }
     }
 }

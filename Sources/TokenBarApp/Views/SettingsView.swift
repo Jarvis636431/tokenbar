@@ -1,8 +1,10 @@
+import AppKit
 import SwiftUI
 import TokenBarCore
 
 struct SettingsView: View {
     @ObservedObject var model: AppModel
+    @StateObject private var launchAtLogin = LaunchAtLoginController()
 
     @State private var draft = SettingsDraft(config: ConfigStore.exampleConfig())
     @State private var selectedProviderID: String?
@@ -10,7 +12,7 @@ struct SettingsView: View {
     @State private var message: SettingsMessage?
 
     private let credentialStore = KeychainCredentialStore()
-    private let copy = SettingsCopy.current
+    private let copy = AppCopy.current.settings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -24,6 +26,8 @@ struct SettingsView: View {
 
                 VStack(alignment: .leading, spacing: 16) {
                     displaySection
+                    configActionsSection
+                    launchAtLoginSection
                     Divider()
 
                     if let selectedProviderBinding {
@@ -116,6 +120,41 @@ struct SettingsView: View {
             )
             .font(.caption)
             .foregroundStyle(.secondary)
+        }
+    }
+
+    private var configActionsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(copy.configActionsTitle, systemImage: "doc.text")
+                .font(.headline)
+
+            HStack(spacing: 8) {
+                Button(copy.openConfigFile) {
+                    openConfigFile()
+                }
+
+                Button(copy.revealConfig) {
+                    revealConfig()
+                }
+
+                Button(copy.createExampleConfig) {
+                    createExampleConfig()
+                }
+            }
+        }
+    }
+
+    private var launchAtLoginSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(copy.launchAtLoginTitle, isOn: Binding(
+                get: { launchAtLogin.isEnabled },
+                set: { newValue in setLaunchAtLogin(newValue) }
+            ))
+            .toggleStyle(.switch)
+
+            Text(launchAtLogin.requiresApproval ? copy.launchAtLoginRequiresApproval : copy.launchAtLoginHelp)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -315,6 +354,43 @@ struct SettingsView: View {
         }
     }
 
+    private func openConfigFile() {
+        ensureConfigFileExists()
+        NSWorkspace.shared.open(ConfigStore.defaultConfigURL)
+        message = SettingsMessage(text: copy.configOpenedMessage, isError: false)
+    }
+
+    private func revealConfig() {
+        ensureConfigFileExists()
+        NSWorkspace.shared.activateFileViewerSelecting([ConfigStore.defaultConfigURL])
+        message = SettingsMessage(text: copy.configRevealedMessage, isError: false)
+    }
+
+    private func createExampleConfig() {
+        switch model.createExampleConfig() {
+        case .success:
+            loadFromModel()
+            message = SettingsMessage(text: copy.exampleCreatedMessage, isError: false)
+        case let .failure(error):
+            message = SettingsMessage(text: error.description, isError: true)
+        }
+    }
+
+    private func ensureConfigFileExists() {
+        if !FileManager.default.fileExists(atPath: ConfigStore.defaultConfigURL.path) {
+            _ = model.createExampleConfig()
+        }
+    }
+
+    private func setLaunchAtLogin(_ enabled: Bool) {
+        switch launchAtLogin.setEnabled(enabled) {
+        case .success:
+            message = SettingsMessage(text: copy.launchAtLoginUpdatedMessage, isError: false)
+        case let .failure(error):
+            message = SettingsMessage(text: error.localizedDescription, isError: true)
+        }
+    }
+
     private func uniqueID(_ base: String) -> String {
         var candidate = base
         var suffix = 2
@@ -452,106 +528,6 @@ private extension QuotaUnit {
         case let .custom(value): return value
         }
     }
-}
-
-struct SettingsCopy {
-    let windowTitle: String
-    let title: String
-    let subtitle: String
-    let providersTitle: String
-    let addProvider: String
-    let deleteProvider: String
-    let menuBarTitle: String
-    let menuBarPickerLabel: String
-    let aggregateOption: String
-    let refreshInterval: String
-    let providerDetailsTitle: String
-    let enabledLabel: String
-    let typeLabel: String
-    let nameLabel: String
-    let credentialTitle: String
-    let credentialRefLabel: String
-    let apiKeyPlaceholder: String
-    let saveCredentialButton: String
-    let noProviderSelected: String
-    let noProviderHelp: String
-    let reloadButton: String
-    let saveConfigButton: String
-    let configSavedMessage: String
-    let reloadedMessage: String
-    let savedTemplate: String
-    let saveFailedPrefix: String
-
-    static var current: SettingsCopy {
-        let language = Locale.preferredLanguages.first?.lowercased() ?? ""
-        return language.hasPrefix("zh") ? .chinese : .english
-    }
-
-    func savedMessage(_ reference: String) -> String {
-        String(format: savedTemplate, reference)
-    }
-
-    func saveFailedMessage(_ error: Error) -> String {
-        "\(saveFailedPrefix): \(error)"
-    }
-
-    private static let english = SettingsCopy(
-        windowTitle: "TokenBar Settings",
-        title: "TokenBar Settings",
-        subtitle: "Manage providers, credentials, and menu bar display.",
-        providersTitle: "Providers",
-        addProvider: "Add provider",
-        deleteProvider: "Delete provider",
-        menuBarTitle: "Menu bar display",
-        menuBarPickerLabel: "Show",
-        aggregateOption: "Aggregate status",
-        refreshInterval: "Refresh interval",
-        providerDetailsTitle: "Provider details",
-        enabledLabel: "Enabled",
-        typeLabel: "Type",
-        nameLabel: "Name",
-        credentialTitle: "Keychain credential",
-        credentialRefLabel: "Credential ref",
-        apiKeyPlaceholder: "Paste API key",
-        saveCredentialButton: "Save key",
-        noProviderSelected: "No provider selected",
-        noProviderHelp: "Add or select a provider to edit its settings.",
-        reloadButton: "Reload",
-        saveConfigButton: "Save config",
-        configSavedMessage: "Configuration saved and reloaded.",
-        reloadedMessage: "Configuration reloaded.",
-        savedTemplate: "Saved %@ to Keychain.",
-        saveFailedPrefix: "Could not save credential"
-    )
-
-    private static let chinese = SettingsCopy(
-        windowTitle: "TokenBar 设置",
-        title: "TokenBar 设置",
-        subtitle: "管理 providers、凭据和菜单栏显示内容。",
-        providersTitle: "Providers",
-        addProvider: "添加 provider",
-        deleteProvider: "删除 provider",
-        menuBarTitle: "菜单栏显示",
-        menuBarPickerLabel: "显示",
-        aggregateOption: "汇总状态",
-        refreshInterval: "刷新间隔",
-        providerDetailsTitle: "Provider 详情",
-        enabledLabel: "启用",
-        typeLabel: "类型",
-        nameLabel: "名称",
-        credentialTitle: "钥匙串凭据",
-        credentialRefLabel: "凭据引用",
-        apiKeyPlaceholder: "粘贴 API key",
-        saveCredentialButton: "保存 key",
-        noProviderSelected: "未选择 provider",
-        noProviderHelp: "添加或选择一个 provider 来编辑设置。",
-        reloadButton: "重新加载",
-        saveConfigButton: "保存配置",
-        configSavedMessage: "配置已保存并重新加载。",
-        reloadedMessage: "配置已重新加载。",
-        savedTemplate: "已保存 %@ 到钥匙串。",
-        saveFailedPrefix: "无法保存凭据"
-    )
 }
 
 private struct SettingsMessage {

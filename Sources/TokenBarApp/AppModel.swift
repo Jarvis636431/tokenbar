@@ -6,6 +6,7 @@ final class AppModel: ObservableObject {
     @Published var menuBarTitle: String = "TokenBar"
     @Published var snapshots: [ProviderQuotaSnapshot] = []
     @Published var configError: String?
+    @Published var configNotice: String?
     @Published var config: TokenBarConfig = ConfigStore.exampleConfig()
     @Published var isRefreshing = false
 
@@ -29,7 +30,7 @@ final class AppModel: ObservableObject {
         snapshots = []
         menuBarTitle = "TokenBar"
 
-        switch configStore.load() {
+        switch loadConfigCreatingExampleIfNeeded() {
         case let .failure(error):
             configError = error.description
             config = ConfigStore.exampleConfig()
@@ -49,6 +50,25 @@ final class AppModel: ObservableObject {
             scheduler = RefreshScheduler(providers: providers, store: store)
             scheduler?.start(interval: refreshInterval)
             Task { await refreshNow() }
+        }
+    }
+
+    private func loadConfigCreatingExampleIfNeeded() -> Result<TokenBarConfig, ConfigError> {
+        switch configStore.load() {
+        case let .success(config):
+            configNotice = nil
+            return .success(config)
+        case .failure(.fileNotFound):
+            let example = ConfigStore.exampleConfig()
+            switch configStore.save(example) {
+            case .success:
+                configNotice = AppCopy.current.settings.exampleCreatedMessage
+                return .success(example)
+            case let .failure(error):
+                return .failure(error)
+            }
+        case let .failure(error):
+            return .failure(error)
         }
     }
 

@@ -10,8 +10,12 @@ TokenBar currently supports:
 
 - Provider management from the Settings window.
 - Non-secret configuration persisted to YAML.
+- Automatic example config creation on first launch.
 - API keys stored in macOS Keychain.
 - Menu bar display selection: aggregate status or one provider.
+- Config reload from the menu bar.
+- Open/reveal config file actions from Settings.
+- Launch at Login toggle for packaged app builds.
 - Built-in providers: OpenAI, Anthropic, OpenRouter, and Generic HTTP.
 - Local `.app` bundle generation with `scripts/build-app.sh`.
 
@@ -48,9 +52,14 @@ In Settings you can:
 - Choose the menu bar display: aggregate status or a specific provider.
 - Save provider configuration to YAML.
 - Save API keys to Keychain using a provider's `credentialRef`.
+- Open the config file or reveal it in Finder.
+- Create an example config file.
+- Toggle Launch at Login.
 - Reload the running app after configuration changes.
 
 API keys are never written to YAML.
+
+If the config file does not exist, TokenBar creates an example config on first launch.
 
 ## Configuration File
 
@@ -129,6 +138,19 @@ security add-generic-password \
 ```
 
 The `-a` account value must match the provider's `credentialRef`.
+
+## Launch at Login
+
+Settings includes a `Launch at login` toggle backed by `ServiceManagement.SMAppService.mainApp`.
+
+This is intended for packaged app usage:
+
+```bash
+scripts/build-app.sh
+open dist/TokenBar.app
+```
+
+Apple requires apps using `SMAppService` to be properly signed. Unsigned local builds or `swift run TokenBarApp` may fail to register as a login item; TokenBar shows the returned system error in Settings.
 
 ## Provider Metrics
 
@@ -232,7 +254,6 @@ Tests/TokenBarCoreTests/  unit tests
 ## Known Gaps
 
 - No app icon yet.
-- No launch-at-login support yet.
 - No notarization pipeline yet.
 - YAML parsing/writing uses a narrow project-specific subset, not a general YAML library.
 - Local tests require a working XCTest toolchain.

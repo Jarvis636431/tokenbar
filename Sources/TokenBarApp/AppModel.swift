@@ -10,23 +10,35 @@ final class AppModel: ObservableObject {
     @Published var config: TokenBarConfig = ConfigStore.exampleConfig()
     @Published var isRefreshing = false
 
-    private let store = QuotaStore()
-    private let configStore = ConfigStore()
+    private let store: QuotaStore
+    private let configStore: ConfigStore
+    private let configURL: URL
     private var scheduler: RefreshScheduler?
     private var refreshInterval: TimeInterval = 300
     private var menuBarProvider = "aggregate"
     private var hasStarted = false
 
+    init(
+        store: QuotaStore = QuotaStore(),
+        configStore: ConfigStore = ConfigStore(),
+        configURL: URL = ConfigStore.defaultConfigURL
+    ) {
+        self.store = store
+        self.configStore = configStore
+        self.configURL = configURL
+    }
+
     func start() {
         guard !hasStarted else { return }
         hasStarted = true
 
-        reloadConfig()
+        Task { await reloadConfig() }
     }
 
-    func reloadConfig() {
+    func reloadConfig() async {
         scheduler?.stop()
         scheduler = nil
+        await store.clear()
         snapshots = []
         menuBarTitle = "TokenBar"
 
@@ -49,18 +61,18 @@ final class AppModel: ObservableObject {
 
             scheduler = RefreshScheduler(providers: providers, store: store)
             scheduler?.start(interval: refreshInterval)
-            Task { await refreshNow() }
+            await refreshNow()
         }
     }
 
     private func loadConfigCreatingExampleIfNeeded() -> Result<TokenBarConfig, ConfigError> {
-        switch configStore.load() {
+        switch configStore.load(from: configURL) {
         case let .success(config):
             configNotice = nil
             return .success(config)
         case .failure(.fileNotFound):
             let example = ConfigStore.exampleConfig()
-            switch configStore.save(example) {
+            switch configStore.save(example, to: configURL) {
             case .success:
                 configNotice = AppCopy.current.settings.exampleCreatedMessage
                 return .success(example)
@@ -72,16 +84,16 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func saveConfig(_ config: TokenBarConfig) -> Result<Void, ConfigError> {
-        let result = configStore.save(config)
+    func saveConfig(_ config: TokenBarConfig) async -> Result<Void, ConfigError> {
+        let result = configStore.save(config, to: configURL)
         if case .success = result {
-            reloadConfig()
+            await reloadConfig()
         }
         return result
     }
 
-    func createExampleConfig() -> Result<Void, ConfigError> {
-        saveConfig(ConfigStore.exampleConfig())
+    func createExampleConfig() async -> Result<Void, ConfigError> {
+        await saveConfig(ConfigStore.exampleConfig())
     }
 
     func refreshNow() async {

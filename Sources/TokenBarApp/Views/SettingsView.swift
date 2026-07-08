@@ -130,11 +130,11 @@ struct SettingsView: View {
 
             HStack(spacing: 8) {
                 Button(copy.openConfigFile) {
-                    openConfigFile()
+                    Task { await openConfigFile() }
                 }
 
                 Button(copy.revealConfig) {
-                    revealConfig()
+                    Task { await revealConfig() }
                 }
 
                 Button(copy.createExampleConfig) {
@@ -278,13 +278,11 @@ struct SettingsView: View {
             }
 
             Button(copy.reloadButton) {
-                model.reloadConfig()
-                loadFromModel()
-                message = SettingsMessage(text: copy.reloadedMessage, isError: false)
+                Task { await reloadConfig() }
             }
 
             Button(copy.saveConfigButton) {
-                saveConfig()
+                Task { await saveConfig() }
             }
             .keyboardShortcut(.defaultAction)
         }
@@ -327,12 +325,12 @@ struct SettingsView: View {
         self.selectedProviderID = draft.providers.first?.id
     }
 
-    private func saveConfig() {
+    private func saveConfig() async {
         switch draft.makeConfig() {
         case let .failure(error):
             message = SettingsMessage(text: error.description, isError: true)
         case let .success(config):
-            switch model.saveConfig(config) {
+            switch await model.saveConfig(config) {
             case .success:
                 draft = SettingsDraft(config: config)
                 selectedProviderID = draft.providers.first?.id
@@ -354,32 +352,40 @@ struct SettingsView: View {
         }
     }
 
-    private func openConfigFile() {
-        ensureConfigFileExists()
+    private func openConfigFile() async {
+        await ensureConfigFileExists()
         NSWorkspace.shared.open(ConfigStore.defaultConfigURL)
         message = SettingsMessage(text: copy.configOpenedMessage, isError: false)
     }
 
-    private func revealConfig() {
-        ensureConfigFileExists()
+    private func revealConfig() async {
+        await ensureConfigFileExists()
         NSWorkspace.shared.activateFileViewerSelecting([ConfigStore.defaultConfigURL])
         message = SettingsMessage(text: copy.configRevealedMessage, isError: false)
     }
 
     private func createExampleConfig() {
-        switch model.createExampleConfig() {
-        case .success:
-            loadFromModel()
-            message = SettingsMessage(text: copy.exampleCreatedMessage, isError: false)
-        case let .failure(error):
-            message = SettingsMessage(text: error.description, isError: true)
+        Task {
+            switch await model.createExampleConfig() {
+            case .success:
+                loadFromModel()
+                message = SettingsMessage(text: copy.exampleCreatedMessage, isError: false)
+            case let .failure(error):
+                message = SettingsMessage(text: error.description, isError: true)
+            }
         }
     }
 
-    private func ensureConfigFileExists() {
+    private func ensureConfigFileExists() async {
         if !FileManager.default.fileExists(atPath: ConfigStore.defaultConfigURL.path) {
-            _ = model.createExampleConfig()
+            _ = await model.createExampleConfig()
         }
+    }
+
+    private func reloadConfig() async {
+        await model.reloadConfig()
+        loadFromModel()
+        message = SettingsMessage(text: copy.reloadedMessage, isError: false)
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {

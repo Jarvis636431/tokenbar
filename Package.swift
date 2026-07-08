@@ -22,6 +22,10 @@ let package = Package(
         .testTarget(
             name: "TokenBarCoreTests",
             dependencies: ["TokenBarCore"]
+        ),
+        .testTarget(
+            name: "TokenBarAppTests",
+            dependencies: ["TokenBarApp", "TokenBarCore"]
         )
     ]
 )

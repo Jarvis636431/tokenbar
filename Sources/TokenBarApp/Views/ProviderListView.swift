@@ -29,7 +29,7 @@ struct ProviderListView: View {
                 .disabled(model.isRefreshing)
 
                 Button(copy.reloadConfig) {
-                    model.reloadConfig()
+                    Task { await model.reloadConfig() }
                 }
 
                 Button(copy.settings) {

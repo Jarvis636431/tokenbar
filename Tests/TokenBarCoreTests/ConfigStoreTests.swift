@@ -88,4 +88,65 @@ final class ConfigStoreTests: XCTestCase {
 
         XCTAssertEqual(parsed, config)
     }
+
+    func testParsesQuotedValuesWithEscapesAndInlineComments() throws {
+        let yaml = #"""
+        display:
+          menuBarProvider: aggregate
+          refreshIntervalSeconds: 300
+
+        providers:
+          - id: quoted-provider
+            type: openrouter
+            name: "Team \"Router\" #1" # keep this provider enabled
+            credentialRef: quoted-provider
+            enabled: TRUE
+        """#
+
+        let config = try ConfigStore.parse(yaml: yaml).get()
+
+        XCTAssertEqual(config.providers[0].name, #"Team "Router" #1"#)
+        XCTAssertTrue(config.providers[0].enabled)
+    }
+
+    func testRejectsMalformedConfigLine() {
+        let yaml = """
+        display:
+          menuBarProvider aggregate
+
+        providers:
+        """
+
+        let result = ConfigStore.parse(yaml: yaml)
+
+        XCTAssertEqual(result, .failure(.parseError("Line 2 is missing ':'")))
+    }
+
+    func testRejectsInvalidRefreshInterval() {
+        let yaml = """
+        display:
+          refreshIntervalSeconds: often
+
+        providers:
+        """
+
+        let result = ConfigStore.parse(yaml: yaml)
+
+        XCTAssertEqual(result, .failure(.parseError("Line 2 has invalid refreshIntervalSeconds: often")))
+    }
+
+    func testRejectsInvalidEnabledValue() {
+        let yaml = """
+        providers:
+          - id: openai-main
+            type: openai
+            name: OpenAI
+            credentialRef: openai-main
+            enabled: maybe
+        """
+
+        let result = ConfigStore.parse(yaml: yaml)
+
+        XCTAssertEqual(result, .failure(.parseError("Line 6 has invalid enabled value: maybe")))
+    }
 }

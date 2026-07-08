@@ -113,6 +113,7 @@ public struct ConfigStore: Sendable {
         var refreshIntervalSeconds: TimeInterval = 300
         var providers: [ProviderConfig] = []
         var currentProvider: [String: String] = [:]
+        var currentProviderLines: [String: Int] = [:]
         var section: Section?
 
         func flushProvider() throws {
@@ -127,6 +128,12 @@ public struct ConfigStore: Sendable {
             guard let type = ProviderType(rawValue: typeString) else {
                 throw ConfigError.unsupportedProviderType(typeString)
             }
+            let enabled: Bool
+            if let rawEnabled = currentProvider["enabled"] {
+                enabled = try Self.parseBool(rawEnabled, lineNumber: currentProviderLines["enabled"] ?? 0)
+            } else {
+                enabled = true
+            }
 
             providers.append(
                 ProviderConfig(
@@ -134,18 +141,20 @@ public struct ConfigStore: Sendable {
                     type: type,
                     name: name,
                     credentialRef: credentialRef,
-                    enabled: currentProvider["enabled"].map { $0 == "true" } ?? true,
+                    enabled: enabled,
                     endpoint: currentProvider["endpoint"].flatMap(URL.init(string:)),
                     valuePath: currentProvider["valuePath"],
                     unit: currentProvider["unit"].map(Self.parseUnit)
                 )
             )
             currentProvider.removeAll()
+            currentProviderLines.removeAll()
         }
 
         do {
-            for rawLine in yaml.split(separator: "\n", omittingEmptySubsequences: false) {
-                let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            for (index, rawLine) in yaml.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+                let lineNumber = index + 1
+                let trimmed = try Self.normalizedLine(String(rawLine), lineNumber: lineNumber)
                 guard !trimmed.isEmpty, !trimmed.hasPrefix("#") else { continue }
 
                 if trimmed == "display:" {
@@ -160,23 +169,28 @@ public struct ConfigStore: Sendable {
 
                 switch section {
                 case .display:
-                    let pair = Self.parseKeyValue(trimmed)
+                    let pair = try Self.parseKeyValue(trimmed, lineNumber: lineNumber)
                     if pair.key == "menuBarProvider" {
                         menuBarProvider = pair.value
                     } else if pair.key == "refreshIntervalSeconds" {
-                        refreshIntervalSeconds = TimeInterval(pair.value) ?? refreshIntervalSeconds
+                        guard let interval = TimeInterval(pair.value) else {
+                            throw ConfigError.parseError("Line \(lineNumber) has invalid refreshIntervalSeconds: \(pair.value)")
+                        }
+                        refreshIntervalSeconds = interval
                     }
                 case .providers:
                     if trimmed.hasPrefix("- ") {
                         try flushProvider()
                         let remainder = String(trimmed.dropFirst(2))
                         if !remainder.isEmpty {
-                            let pair = Self.parseKeyValue(remainder)
+                            let pair = try Self.parseKeyValue(remainder, lineNumber: lineNumber)
                             currentProvider[pair.key] = pair.value
+                            currentProviderLines[pair.key] = lineNumber
                         }
                     } else {
-                        let pair = Self.parseKeyValue(trimmed)
+                        let pair = try Self.parseKeyValue(trimmed, lineNumber: lineNumber)
                         currentProvider[pair.key] = pair.value
+                        currentProviderLines[pair.key] = lineNumber
                     }
                 case nil:
                     continue
@@ -200,11 +214,96 @@ public struct ConfigStore: Sendable {
         }
     }
 
-    private static func parseKeyValue(_ line: String) -> (key: String, value: String) {
+    private static func parseKeyValue(_ line: String, lineNumber: Int) throws -> (key: String, value: String) {
+        guard line.contains(":") else {
+            throw ConfigError.parseError("Line \(lineNumber) is missing ':'")
+        }
         let parts = line.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
         let key = parts.first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
-        let value = parts.dropFirst().first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
-        return (key, value.trimmingCharacters(in: CharacterSet(charactersIn: "\"'")))
+        let rawValue = parts.dropFirst().first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
+        guard !key.isEmpty else {
+            throw ConfigError.parseError("Line \(lineNumber) has an empty key")
+        }
+        return (key, try unquote(rawValue, lineNumber: lineNumber))
+    }
+
+    private static func normalizedLine(_ rawLine: String, lineNumber: Int) throws -> String {
+        var result = ""
+        var quote: Character?
+        var isEscaped = false
+
+        for character in rawLine {
+            if isEscaped {
+                result.append(character)
+                isEscaped = false
+                continue
+            }
+            if character == "\\" {
+                result.append(character)
+                isEscaped = true
+                continue
+            }
+            if character == "\"" || character == "'" {
+                if quote == character {
+                    quote = nil
+                } else if quote == nil, result.lastNonWhitespace == ":" {
+                    quote = character
+                }
+                result.append(character)
+                continue
+            }
+            if character == "#",
+               quote == nil,
+               result.last?.isWhitespace ?? true {
+                break
+            }
+            result.append(character)
+        }
+
+        if let quote {
+            throw ConfigError.parseError("Line \(lineNumber) has an unterminated \(quote) quote")
+        }
+
+        return result.trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func unquote(_ value: String, lineNumber: Int) throws -> String {
+        guard let first = value.first else { return value }
+        guard first == "\"" || first == "'" else { return value }
+        guard value.count >= 2, value.last == first else {
+            throw ConfigError.parseError("Line \(lineNumber) has an unterminated \(first) quote")
+        }
+
+        let inner = String(value.dropFirst().dropLast())
+        guard first == "\"" else { return inner }
+
+        var result = ""
+        var iterator = inner.makeIterator()
+        while let character = iterator.next() {
+            if character == "\\" {
+                guard let escaped = iterator.next() else {
+                    throw ConfigError.parseError("Line \(lineNumber) has a trailing escape")
+                }
+                switch escaped {
+                case "\"", "\\": result.append(escaped)
+                case "n": result.append("\n")
+                case "t": result.append("\t")
+                default: result.append(escaped)
+                }
+            } else {
+                result.append(character)
+            }
+        }
+        return result
+    }
+
+    private static func parseBool(_ value: String, lineNumber: Int) throws -> Bool {
+        switch value.lowercased() {
+        case "true": return true
+        case "false": return false
+        default:
+            throw ConfigError.parseError("Line \(lineNumber) has invalid enabled value: \(value)")
+        }
     }
 
     private static func parseUnit(_ rawValue: String) -> QuotaUnit {
@@ -239,6 +338,12 @@ public struct ConfigStore: Sendable {
     private enum Section {
         case display
         case providers
+    }
+}
+
+private extension String {
+    var lastNonWhitespace: Character? {
+        reversed().first { !$0.isWhitespace }
     }
 }
 
